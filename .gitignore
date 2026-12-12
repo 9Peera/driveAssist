@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.nvda-addon
+addon/doc/
+addon/sounds/
+*.bak
+addon/COPYING.txt
