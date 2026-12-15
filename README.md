@@ -93,6 +93,7 @@ Press `NVDA+Shift+G` (a short earcon plays), then:
 - `F` search
 - `U` upload the files selected in File Explorer to the last folder
 - `P` transfer progress
+- `Shift+P` turn automatic progress announcements on or off
 - `Q` storage of every account
 - `L` copy the last link again
 - `H` list all keys
@@ -136,7 +137,7 @@ From Drive Commander, `Ctrl+Shift+S` (share) or `Ctrl+L` on an ordinary file ope
 
 ## Settings
 
-NVDA menu > Preferences > Settings > DriveAssist: speech language (independent of NVDA), feedback mode, Google Drive accounts (auto-detect on/off, list of accounts found, name accounts, add or remove folders), confirm delete, Buddhist Era years, number of recent files.
+NVDA menu > Preferences > Settings > DriveAssist: speech language (independent of NVDA), feedback mode, background transfer progress (on or off; every 1, 5, 10, 20, 25, 30, 40 or 50 percent, or every 10 seconds, 30 seconds, 1 minute or 2 minutes; in percent mode a reminder is spoken if a transfer has made no new progress for a minute; start and finish are always spoken), Google Drive accounts (auto-detect on/off, list of accounts found, name accounts, add or remove folders), confirm delete, Buddhist Era years, number of recent files.
 
 ## Limitations of Drive for desktop accounts
 

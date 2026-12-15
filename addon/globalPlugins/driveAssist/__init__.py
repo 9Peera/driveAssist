@@ -14,7 +14,7 @@ import ui
 import wx
 from scriptHandler import script
 
-from .lang import L, registerConfig
+from .lang import L, conf, registerConfig
 
 # The config spec must exist before anything reads settings
 registerConfig()
@@ -43,6 +43,7 @@ LAYER_GESTURES = {
 	"kb:f": "layerSearch",
 	"kb:u": "layerUploadFromExplorer",
 	"kb:p": "layerProgress",
+	"kb:shift+p": "layerToggleProgress",
 	"kb:q": "layerQuota",
 	"kb:l": "layerCopyLink",
 	"kb:a": "layerAccount",
@@ -73,6 +74,7 @@ def layerHelpText():
 		"Shift+F: โฟลเดอร์โปรด\n"
 		"U: อัปโหลดไฟล์ที่เลือกใน File Explorer\n"
 		"P: บอกความคืบหน้าการถ่ายโอนไฟล์\n"
+		"Shift+P: เปิดหรือปิดการอ่านความคืบหน้าอัตโนมัติ\n"
 		"Q: บอกพื้นที่เก็บข้อมูลของทุกบัญชี\n"
 		"L: คัดลอกลิงก์ล่าสุดอีกครั้ง\n"
 		"H: หน้านี้\n"
@@ -93,6 +95,7 @@ def layerHelpText():
 		"Shift+F: favourite folders\n"
 		"U: upload the files selected in File Explorer\n"
 		"P: report transfer progress\n"
+		"Shift+P: turn automatic progress announcements on or off\n"
 		"Q: report storage of every account\n"
 		"L: copy the last link again\n"
 		"H: this help\n"
@@ -667,6 +670,21 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def script_layerProgress(self, gesture):
 		if self.transfers:
 			feedback.say(self.transfers.status())
+
+	@script(description=L("เปิดหรือปิดการอ่านความคืบหน้าการถ่ายโอนไฟล์อัตโนมัติ",
+		"Turn automatic file transfer progress announcements on or off"))
+	def script_layerToggleProgress(self, gesture):
+		from .transfers import PROGRESS_VALUES, progressChoiceLabels
+		c = conf()
+		c["progressReport"] = not c["progressReport"]
+		if c["progressReport"]:
+			every = c["progressEvery"]
+			label = progressChoiceLabels()[PROGRESS_VALUES.index(every)] if every in PROGRESS_VALUES else ""
+			feedback.say(L("เปิดการอ่านความคืบหน้า ", "Progress announcements on, ") + label)
+		else:
+			feedback.say(L(
+				"ปิดการอ่านความคืบหน้า จะแจ้งเฉพาะตอนเริ่มและตอนเสร็จ",
+				"Progress announcements off; only start and finish will be spoken"))
 
 	@script(description=L("บอกพื้นที่เก็บข้อมูล Google Drive", "Report Google Drive storage"))
 	def script_layerQuota(self, gesture):

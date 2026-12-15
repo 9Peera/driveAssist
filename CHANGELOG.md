@@ -1,6 +1,12 @@
 # Changelog / บันทึกการเปลี่ยนแปลง
 
-## 1.0.4
+## 1.0.5
+- When a copy, download or upload starts, NVDA says it is running in the background and you can keep using your computer; the size is included
+- เมื่อเริ่มคัดลอก ดาวน์โหลด หรืออัปโหลด NVDA จะบอกขนาดไฟล์ และบอกว่างานทำอยู่เบื้องหลัง ใช้เครื่องต่อได้เลย
+- Progress announcements can be turned on or off and set to every 1, 5, 10, 20, 25, 30, 40 or 50 percent, or every 10 seconds, 30 seconds, 1 minute or 2 minutes (Settings > DriveAssist). In percent mode, if a transfer has made no new progress for a minute, NVDA says it is still running
+- เปิดหรือปิดการอ่านความคืบหน้าได้ และเลือกความถี่ได้ ทุก 1, 5, 10, 20, 25, 30, 40, 50 เปอร์เซ็นต์ หรือทุก 10 วินาที 30 วินาที 1 นาที 2 นาที (การตั้งค่า > DriveAssist) แบบเปอร์เซ็นต์ หากงานไม่ขยับนานเกิน 1 นาที จะบอกว่ายังไม่เสร็จ ทำงานอยู่เบื้องหลัง
+- NVDA+Shift+G then Shift+P turns progress announcements on or off quickly; P now also says how much has been transferred
+- กด NVDA+Shift+G แล้ว Shift+P เพื่อเปิดหรือปิดการอ่านความคืบหน้าอย่างรวดเร็ว และ P บอกด้วยว่าถ่ายโอนไปแล้วเท่าไรจากทั้งหมด
 - Copy and paste with File Explorer: Ctrl+C in Drive Commander, then Ctrl+V in a File Explorer folder or on the desktop puts the files on your computer
 - คัดลอกและวางกับ File Explorer: กด Ctrl+C ใน Drive Commander แล้วกด Ctrl+V ในโฟลเดอร์ของ File Explorer หรือบนเดสก์ท็อป เพื่อเอาไฟล์ลงเครื่อง
 - Large files (over 10 MB), folders and online files are pasted by DriveAssist in the background, straight from Google Drive into that folder, with spoken progress and no temporary copies, so File Explorer, NVDA and Windows do not freeze. Small files and pasting text work as usual

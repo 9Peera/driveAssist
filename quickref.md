@@ -7,7 +7,7 @@
 - `F` quick search in all accounts, `Shift+F` favourites
 - `A` choose account, `Shift+A` manage Google accounts
 - `U` upload the files selected in File Explorer
-- `P` transfer progress, `Q` storage
+- `P` transfer progress, `Shift+P` progress announcements on/off, `Q` storage
 - `L` copy the last link again
 - `Shift+N` notifications, `Shift+O` OCR the file selected in File Explorer
 - `H` list every key, `Escape` cancel
