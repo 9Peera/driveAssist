@@ -32,6 +32,10 @@ NOT_YET = {
 }
 
 
+# Bigger files are copied to this computer before they go on the Windows clipboard
+PRECOPY_BYTES = 10 * 1024 * 1024
+
+
 def apiAware(fn):
 	"""Send the command to ApiView while an online account is shown."""
 	name = fn.__name__
@@ -732,14 +736,50 @@ class CommanderDialog(wx.Dialog):
 		self.plugin.clipboardKind = "local"
 		from . import winclip
 		plugin = self.plugin
-		winclip.setFilesAsync([i.path for i in items], cut, lambda seq: setattr(plugin, "clipSeq", seq))
 		n = len(items)
 		what = items[0].displayName() if n == 1 else (L("%d รายการ", "%d items") % n)
+		big = any(i.isDir or i.size > PRECOPY_BYTES for i in items)
+		if big and not cut:
+			# Large files on the Google Drive virtual drive: File Explorer would stream them from the
+			# cloud while pasting and stop responding, freezing NVDA with it. Copy them to this
+			# computer first and put the local copy on the clipboard.
+			plugin.clipSeq = winclip.sequence()
+			feedback.notify(L("คัดลอก %s กำลังเตรียมไฟล์ให้วางใน File Explorer รอฟังคำว่า พร้อมวาง",
+				"Copied %s; preparing it for File Explorer, wait for ready to paste") % what, "start")
+			self._prepareLocalForExplorer([i.path for i in items], what)
+			return
+		winclip.setFilesAsync([i.path for i in items], cut, lambda seq: setattr(plugin, "clipSeq", seq))
 		hint = L(" วางได้ทั้งใน Drive Commander และ File Explorer", ", ready to paste here or in File Explorer")
 		if cut:
 			feedback.notify(L("ตัด ", "Cut ") + what + hint, "success")
 		else:
 			feedback.notify(L("คัดลอก ", "Copied ") + what + hint, "success")
+
+	def _prepareLocalForExplorer(self, paths, what):
+		import tempfile
+		import time
+		from . import winclip
+		plugin = self.plugin
+		target = os.path.join(tempfile.gettempdir(), "DriveAssist", "clipboard", time.strftime("%Y%m%d-%H%M%S"))
+		os.makedirs(target, exist_ok=True)
+		clipKey = plugin.clipboard
+
+		def done(job):
+			if job.cancelled or job.errors or plugin.clipboard is not clipKey:
+				return  # failed, cancelled, or something else was copied meanwhile
+			copies = [os.path.join(target, name) for name in sorted(os.listdir(target))]
+
+			def ready(seq):
+				if seq is None:
+					return
+				plugin.clipSeq = seq
+				feedback.notify(L(
+					"%s พร้อมวางใน File Explorer แล้ว กด Ctrl+V ในโฟลเดอร์ที่ต้องการ",
+					"%s is ready to paste in File Explorer: press Ctrl+V in any folder") % what, "success")
+
+			winclip.setFilesAsync(copies, False, ready)
+
+		plugin.transfers.enqueue(Job("copy", paths, target, label=L("เตรียมวาง ", "Preparing to paste ") + what, onDone=done))
 
 	@apiAware
 	def paste(self):

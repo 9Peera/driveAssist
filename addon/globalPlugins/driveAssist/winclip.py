@@ -198,3 +198,26 @@ def setFilesAsync(paths, cut, onDone=None):
 def externalFilesAsync(plugin, onDone):
 	"""onDone((paths, cut)) runs on the main thread."""
 	_inBackground(lambda: externalFiles(plugin), lambda result: onDone(result or ([], False)))
+
+
+def cleanupTemp(maxAgeHours=24):
+	"""Remove old copies made for pasting in File Explorer (runs at NVDA start, in the background)."""
+	import os
+	import shutil
+	import tempfile
+
+	def work():
+		base = os.path.join(tempfile.gettempdir(), "DriveAssist", "clipboard")
+		limit = time.time() - maxAgeHours * 3600
+		try:
+			entries = list(os.scandir(base))
+		except OSError:
+			return
+		for entry in entries:
+			try:
+				if entry.is_dir() and entry.stat().st_mtime < limit:
+					shutil.rmtree(entry.path, ignore_errors=True)
+			except OSError:
+				pass
+
+	threading.Thread(target=work, name="DriveAssistTempCleanup", daemon=True).start()

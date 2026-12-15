@@ -145,6 +145,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			defaultClientPath=os.path.join(os.path.dirname(__file__), "client_default.json"))
 		from .notifier import Notifier
 		self.notifier = Notifier(self)
+		from . import winclip
+		winclip.cleanupTemp()
 		self._toolsItem = None
 		try:
 			self._buildToolsMenu()

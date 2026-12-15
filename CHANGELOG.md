@@ -1,6 +1,9 @@
 # Changelog / บันทึกการเปลี่ยนแปลง
 
-## 1.0.2
+## 1.0.3
+- Large files (over 10 MB) and folders on the Google Drive virtual drive are copied to this computer first when you press Ctrl+C, and DriveAssist says when they are ready to paste. File Explorer no longer has to stream them from the cloud while pasting, which could freeze NVDA and Windows
+- ไฟล์ใหญ่กว่า 10 MB และโฟลเดอร์ในไดรฟ์ Google Drive จะถูกดึงลงเครื่องก่อนเมื่อกด Ctrl+C แล้วแจ้งว่าพร้อมวาง File Explorer จึงไม่ต้องดึงจากคลาวด์ระหว่างวาง ซึ่งเคยทำให้ NVDA และ Windows ค้าง
+- Old temporary copies are cleaned up automatically after a day
 - Fixed in this release: copying with Ctrl+C no longer freezes NVDA and the computer when pasting in File Explorer (the Windows clipboard is now used directly, from a background thread)
 - แก้แล้ว: Ctrl+C แล้ววางใน File Explorer ไม่ทำให้ NVDA เงียบและเครื่องค้างอีก (ใช้คลิปบอร์ดของ Windows โดยตรงและทำงานเบื้องหลัง)
 - Ctrl+C in Drive Commander puts the files on the Windows clipboard: press Ctrl+V in File Explorer, on the desktop or in an e-mail to download them. Online files are downloaded in the background first and DriveAssist says when they are ready to paste

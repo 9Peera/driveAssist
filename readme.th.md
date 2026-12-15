@@ -1,7 +1,7 @@
 # DriveAssist – ผู้ช่วย Google Drive สำหรับ NVDA
 
 ผู้พัฒนา: Peera Pilarit
-เวอร์ชัน 1.0.2
+เวอร์ชัน 1.0.3
 
 DriveAssist ช่วยให้ใช้งาน Google Drive ได้ด้วยคีย์บอร์ดอย่างรวดเร็วผ่านหน้าต่าง **Drive Commander** ที่เป็นรายการไฟล์ธรรมดา อ่านง่ายด้วย NVDA
 
