@@ -1,5 +1,13 @@
 # Changelog / บันทึกการเปลี่ยนแปลง
 
+## 1.0.1
+- Ctrl+C in Drive Commander puts the files on the Windows clipboard: press Ctrl+V in File Explorer, on the desktop or in an e-mail to download them. Online files are downloaded in the background first and DriveAssist says when they are ready to paste
+- Ctrl+C ใน Drive Commander วางไฟล์ลงคลิปบอร์ดของ Windows แล้ว กด Ctrl+V ใน File Explorer บนเดสก์ท็อป หรือในอีเมลเพื่อเอาไฟล์ลงเครื่องได้ ไฟล์ในบัญชีออนไลน์จะถูกดาวน์โหลดเบื้องหลังก่อน แล้วแจ้งเมื่อพร้อมวาง
+- Ctrl+V in Drive Commander uploads files copied in File Explorer
+- คัดลอกไฟล์ใน File Explorer แล้วกด Ctrl+V ใน Drive Commander เพื่ออัปโหลด
+- Ctrl+Shift+D downloads to a folder of your choice (the last folder is remembered)
+- Ctrl+Shift+D ดาวน์โหลดไปที่โฟลเดอร์ที่เลือกเอง (จำโฟลเดอร์ล่าสุดไว้)
+
 ## 1.0.0
 - First stable release / รุ่นเสถียรแรก
 - Quick search in all accounts with results as you type (NVDA+Shift+G then F)

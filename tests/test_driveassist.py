@@ -371,6 +371,18 @@ class PhaseBTests(unittest.TestCase):
 			server.shutdown()
 
 
+class ClipboardTests(unittest.TestCase):
+	def test_external_files_only_after_own_copy(self):
+		from driveAssist import winclip
+		seq = {"n": 10}
+		winclip.sequence = lambda: seq["n"]
+		winclip.getFiles = lambda: (["C:/Users/me/a.pdf"], False)
+		plugin = type("P", (), {"clipSeq": 10})()
+		self.assertEqual(winclip.externalFiles(plugin), ([], False))
+		seq["n"] = 11  # copied in File Explorer afterwards
+		self.assertEqual(winclip.externalFiles(plugin), (["C:/Users/me/a.pdf"], False))
+
+
 class BrailleTests(unittest.TestCase):
 	def test_translate_with_tbs(self):
 		from driveAssist import braille

@@ -22,7 +22,8 @@
 - `Ctrl+F` ค้นหา, `Ctrl+Shift+F` ค้นหาทุกบัญชี
 - `F2` เปลี่ยนชื่อ, `Delete` ลบ, `Ctrl+Shift+N` โฟลเดอร์ใหม่
 - `Ctrl+C` / `Ctrl+X` / `Ctrl+V` คัดลอก / ตัด / วาง
-- `Ctrl+U` อัปโหลด, `Ctrl+D` ดาวน์โหลด
+- `Ctrl+U` อัปโหลด, `Ctrl+D` ดาวน์โหลด, `Ctrl+Shift+D` ดาวน์โหลดไปที่โฟลเดอร์ที่เลือก
+- `Ctrl+C` แล้ว `Ctrl+V` ใน File Explorer = เอาไฟล์ลงเครื่อง
 - `Ctrl+Shift+S` แชร์, `Ctrl+L` คัดลอกลิงก์
 - `Ctrl+E` Export, `Ctrl+R` อ่านเนื้อหา (H หัวข้อ, T ตาราง), `Ctrl+T` ติดดาว
 - `Ctrl+Shift+O` OCR, `Ctrl+M` ความคิดเห็น, `Ctrl+H` ประวัติเวอร์ชัน, `Ctrl+B` ส่งไปแปลอักษรเบรลล์

@@ -1,7 +1,7 @@
 # DriveAssist – Google Drive for NVDA
 
 Author: Peera Pilarit
-Version 1.0.0
+Version 1.0.1
 
 DriveAssist makes Google Drive fast to use from the keyboard through **Drive Commander**, a plain file list that reads cleanly with NVDA.
 
@@ -124,7 +124,8 @@ From Drive Commander, `Ctrl+Shift+S` (share) or `Ctrl+L` on an ordinary file ope
 - `F2` rename, `Delete` delete (goes to Google Drive trash)
 - `Ctrl+Shift+N` new folder
 - `Ctrl+C`, `Ctrl+X`, `Ctrl+V` copy, cut, paste; `Ctrl+A` select all
-- `Ctrl+U` upload, `Ctrl+D` download to Downloads
+- `Ctrl+U` upload, `Ctrl+D` download to Downloads, `Ctrl+Shift+D` download to a folder of your choice
+- `Ctrl+C` then `Ctrl+V` in File Explorer or on the desktop puts the files on your computer; copy files in File Explorer and press `Ctrl+V` in Commander to upload
 - `Ctrl+L` copy link (Google files directly, other files via the website), `Ctrl+Shift+S` share on the web
 - `Ctrl+I` details, `Ctrl+P` location
 - `Ctrl+O` open in browser

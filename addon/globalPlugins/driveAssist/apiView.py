@@ -455,12 +455,51 @@ class ApiView:
 			return
 		self.plugin.apiClipboard = (self.account.key, items, cut, self.client)
 		self.plugin.clipboardKind = "api"
+		from . import winclip
+		self.plugin.clipSeq = winclip.sequence()
 		what = self._what(items)
 		feedback.notify((L("ตัด ", "Cut ") if cut else L("คัดลอก ", "Copied ")) + what, "success")
+		if not cut:
+			self._prepareForExplorer(items, what)
+
+	def _prepareForExplorer(self, items, what):
+		"""Download a copy in the background and put it on the Windows clipboard,
+		so Ctrl+V also works in File Explorer, on the desktop or in an e-mail."""
+		import tempfile
+		import time
+		skipped = [it for it in items if it.isGoogleNative and not it.exportFormats()]
+		items = [it for it in items if it not in skipped]
+		if not items:
+			return
+		target = os.path.join(tempfile.gettempdir(), "DriveAssist", "clipboard", time.strftime("%Y%m%d-%H%M%S"))
+		os.makedirs(target, exist_ok=True)
+		plugin = self.plugin
+		clipKey = plugin.apiClipboard
+
+		def done(job):
+			if job.cancelled or plugin.apiClipboard is not clipKey:
+				return  # something else was copied meanwhile
+			from . import winclip
+			paths = [os.path.join(target, name) for name in sorted(os.listdir(target))]
+			seq = winclip.setFiles(paths)
+			if seq is not None:
+				plugin.clipSeq = seq
+				feedback.notify(L(
+					"%s พร้อมวางใน File Explorer แล้ว กด Ctrl+V ในโฟลเดอร์ที่ต้องการ",
+					"%s is ready to paste in File Explorer: press Ctrl+V in any folder") % what, "success")
+
+		enqueueDownload(plugin, self.client, items, target, onDone=done,
+			label=L("เตรียมวาง ", "Preparing to paste ") + what)
 
 	def paste(self):
 		folder = self._requireFolder()
 		if not folder:
+			return
+		from . import winclip
+		external, _externalCut = winclip.externalFiles(self.plugin)
+		if external:
+			# Files copied in File Explorer (or elsewhere): upload them here
+			self.uploadPaths([p for p in external if os.path.exists(p)])
 			return
 		if getattr(self.plugin, "clipboardKind", None) == "local" and self.plugin.clipboard:
 			paths, _cut = self.plugin.clipboard
@@ -580,6 +619,15 @@ class ApiView:
 		if not items:
 			return
 		enqueueDownload(self.plugin, self.client, items, destDir or local.downloadsFolder())
+
+	def downloadTo(self):
+		items = self._selected()
+		if not items:
+			feedback.say(L("ไม่มีรายการที่เลือก", "Nothing selected"))
+			return
+		dest = self.dlg.chooseDownloadFolder()
+		if dest:
+			self.download(destDir=dest)
 
 	def exportDialog(self):
 		item = self._require()
@@ -751,7 +799,7 @@ class ApiView:
 			self._reload()
 
 
-def enqueueDownload(plugin, client, items, dest, onDone=None):
+def enqueueDownload(plugin, client, items, dest, onDone=None, label=None):
 	"""Download (or export Google files) into dest through the transfer queue."""
 	total = sum(it.size for it in items if not it.isDir)
 
@@ -784,5 +832,5 @@ def enqueueDownload(plugin, client, items, dest, onDone=None):
 			downOne(job, it, dest)
 
 	what = items[0].displayName() if len(items) == 1 else (L("%d รายการ", "%d items") % len(items))
-	plugin.transfers.enqueue(Job("custom", label=L("ดาวน์โหลด ", "Download ") + what,
+	plugin.transfers.enqueue(Job("custom", label=label or (L("ดาวน์โหลด ", "Download ") + what),
 		work=work, totalBytes=total, onDone=onDone))
