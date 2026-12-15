@@ -731,7 +731,8 @@ class CommanderDialog(wx.Dialog):
 		self.plugin.clipboard = ([i.path for i in items], cut)
 		self.plugin.clipboardKind = "local"
 		from . import winclip
-		self.plugin.clipSeq = winclip.setFiles([i.path for i in items], cut)
+		plugin = self.plugin
+		winclip.setFilesAsync([i.path for i in items], cut, lambda seq: setattr(plugin, "clipSeq", seq))
 		n = len(items)
 		what = items[0].displayName() if n == 1 else (L("%d รายการ", "%d items") % n)
 		hint = L(" วางได้ทั้งใน Drive Commander และ File Explorer", ", ready to paste here or in File Explorer")
@@ -745,7 +746,14 @@ class CommanderDialog(wx.Dialog):
 		if not self._requireBrowse():
 			return
 		from . import winclip
-		external, externalCut = winclip.externalFiles(self.plugin)
+		# The clipboard is read on a background thread; continue when it answers
+		winclip.externalFilesAsync(self.plugin, self._pasteWith)
+
+	def _pasteWith(self, external):
+		if not self or self.apiView is not None or self.mode != "browse":
+			return
+		external, externalCut = external
+		from . import winclip
 		if external:
 			# Files copied in File Explorer (or elsewhere) after DriveAssist's own Ctrl+C
 			self.plugin.clipboard = (external, externalCut)

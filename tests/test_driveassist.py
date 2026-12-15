@@ -383,6 +383,16 @@ class ClipboardTests(unittest.TestCase):
 		self.assertEqual(winclip.externalFiles(plugin), (["C:/Users/me/a.pdf"], False))
 
 
+class DropFilesTests(unittest.TestCase):
+	def test_dropfiles_layout(self):
+		import struct
+		from driveAssist import winclip
+		data = winclip.dropFilesBytes(["C:\\a.pdf", "D:\\ข.txt"])
+		pFiles, x, y, fNC, fWide = struct.unpack("<IiiII", data[:20])
+		self.assertEqual((pFiles, fNC, fWide), (20, 0, 1))
+		self.assertEqual(data[20:].decode("utf-16-le"), "C:\\a.pdf\0D:\\ข.txt\0\0")
+
+
 class BrailleTests(unittest.TestCase):
 	def test_translate_with_tbs(self):
 		from driveAssist import braille

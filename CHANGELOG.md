@@ -1,6 +1,8 @@
 # Changelog / บันทึกการเปลี่ยนแปลง
 
-## 1.0.1
+## 1.0.2
+- Fixed in this release: copying with Ctrl+C no longer freezes NVDA and the computer when pasting in File Explorer (the Windows clipboard is now used directly, from a background thread)
+- แก้แล้ว: Ctrl+C แล้ววางใน File Explorer ไม่ทำให้ NVDA เงียบและเครื่องค้างอีก (ใช้คลิปบอร์ดของ Windows โดยตรงและทำงานเบื้องหลัง)
 - Ctrl+C in Drive Commander puts the files on the Windows clipboard: press Ctrl+V in File Explorer, on the desktop or in an e-mail to download them. Online files are downloaded in the background first and DriveAssist says when they are ready to paste
 - Ctrl+C ใน Drive Commander วางไฟล์ลงคลิปบอร์ดของ Windows แล้ว กด Ctrl+V ใน File Explorer บนเดสก์ท็อป หรือในอีเมลเพื่อเอาไฟล์ลงเครื่องได้ ไฟล์ในบัญชีออนไลน์จะถูกดาวน์โหลดเบื้องหลังก่อน แล้วแจ้งเมื่อพร้อมวาง
 - Ctrl+V in Drive Commander uploads files copied in File Explorer

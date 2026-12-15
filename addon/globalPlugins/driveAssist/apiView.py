@@ -481,12 +481,16 @@ class ApiView:
 				return  # something else was copied meanwhile
 			from . import winclip
 			paths = [os.path.join(target, name) for name in sorted(os.listdir(target))]
-			seq = winclip.setFiles(paths)
-			if seq is not None:
+
+			def ready(seq):
+				if seq is None:
+					return
 				plugin.clipSeq = seq
 				feedback.notify(L(
 					"%s พร้อมวางใน File Explorer แล้ว กด Ctrl+V ในโฟลเดอร์ที่ต้องการ",
 					"%s is ready to paste in File Explorer: press Ctrl+V in any folder") % what, "success")
+
+			winclip.setFilesAsync(paths, False, ready)
 
 		enqueueDownload(plugin, self.client, items, target, onDone=done,
 			label=L("เตรียมวาง ", "Preparing to paste ") + what)
@@ -496,7 +500,12 @@ class ApiView:
 		if not folder:
 			return
 		from . import winclip
-		external, _externalCut = winclip.externalFiles(self.plugin)
+		winclip.externalFilesAsync(self.plugin, lambda result: self._pasteWith(folder, result))
+
+	def _pasteWith(self, folder, result):
+		if not self.dlg or self.dlg.apiView is not self:
+			return
+		external, _externalCut = result
 		if external:
 			# Files copied in File Explorer (or elsewhere): upload them here
 			self.uploadPaths([p for p in external if os.path.exists(p)])

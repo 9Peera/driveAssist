@@ -1,7 +1,7 @@
 # DriveAssist – Google Drive for NVDA
 
 Author: Peera Pilarit
-Version 1.0.1
+Version 1.0.2
 
 DriveAssist makes Google Drive fast to use from the keyboard through **Drive Commander**, a plain file list that reads cleanly with NVDA.
 
