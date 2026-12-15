@@ -1,7 +1,7 @@
 # DriveAssist – Google Drive for NVDA
 
 Author: Peera Pilarit
-Version 1.0.0
+Version 1.0.4
 
 DriveAssist makes Google Drive fast to use from the keyboard through **Drive Commander**, a plain file list that reads cleanly with NVDA.
 
@@ -93,6 +93,7 @@ Press `NVDA+Shift+G` (a short earcon plays), then:
 - `F` search
 - `U` upload the files selected in File Explorer to the last folder
 - `P` transfer progress
+- `Shift+P` turn automatic progress announcements on or off
 - `Q` storage of every account
 - `L` copy the last link again
 - `H` list all keys
@@ -124,7 +125,8 @@ From Drive Commander, `Ctrl+Shift+S` (share) or `Ctrl+L` on an ordinary file ope
 - `F2` rename, `Delete` delete (goes to Google Drive trash)
 - `Ctrl+Shift+N` new folder
 - `Ctrl+C`, `Ctrl+X`, `Ctrl+V` copy, cut, paste; `Ctrl+A` select all
-- `Ctrl+U` upload, `Ctrl+D` download to Downloads
+- `Ctrl+U` upload, `Ctrl+D` download to Downloads, `Ctrl+Shift+D` download to a folder of your choice
+- `Ctrl+C` then `Ctrl+V` in File Explorer or on the desktop puts the files on your computer (large files, folders and online files are copied by DriveAssist in the background, with progress); copy files in File Explorer and press `Ctrl+V` in Commander to upload
 - `Ctrl+L` copy link (Google files directly, other files via the website), `Ctrl+Shift+S` share on the web
 - `Ctrl+I` details, `Ctrl+P` location
 - `Ctrl+O` open in browser
@@ -135,7 +137,7 @@ From Drive Commander, `Ctrl+Shift+S` (share) or `Ctrl+L` on an ordinary file ope
 
 ## Settings
 
-NVDA menu > Preferences > Settings > DriveAssist: speech language (independent of NVDA), feedback mode, Google Drive accounts (auto-detect on/off, list of accounts found, name accounts, add or remove folders), confirm delete, Buddhist Era years, number of recent files.
+NVDA menu > Preferences > Settings > DriveAssist: speech language (independent of NVDA), feedback mode, background transfer progress (on or off; every 1, 5, 10, 20, 25, 30, 40 or 50 percent, or every 10 seconds, 30 seconds, 1 minute or 2 minutes; in percent mode a reminder is spoken if a transfer has made no new progress for a minute; start and finish are always spoken), Google Drive accounts (auto-detect on/off, list of accounts found, name accounts, add or remove folders), confirm delete, Buddhist Era years, number of recent files.
 
 ## Limitations of Drive for desktop accounts
 

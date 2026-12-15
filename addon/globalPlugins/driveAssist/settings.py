@@ -11,6 +11,7 @@ from gui.settingsDialogs import SettingsPanel
 
 from . import backend_local as backend
 from . import compat
+from .transfers import PROGRESS_VALUES, progressChoiceLabels
 from .lang import L, conf
 
 LANG_VALUES = ["auto", "th", "en"]
@@ -45,6 +46,17 @@ class DriveAssistSettingsPanel(SettingsPanel):
 			],
 		)
 		self.feedbackChoice.SetSelection(FEEDBACK_VALUES.index(c["feedback"]))
+
+		self.progressCheck = helper.addItem(wx.CheckBox(self, label=L(
+			"อ่านความคืบหน้าการคัดลอก ดาวน์โหลด และอัปโหลดที่ทำอยู่เบื้องหลัง",
+			"Speak the progress of copies, downloads and uploads running in the background")))
+		self.progressCheck.SetValue(c["progressReport"])
+		self.progressChoice = helper.addLabeledControl(
+			L("แจ้งความคืบหน้า:", "Report progress:"), wx.Choice, choices=progressChoiceLabels())
+		every = c["progressEvery"]
+		self.progressChoice.SetSelection(PROGRESS_VALUES.index(every) if every in PROGRESS_VALUES else 2)
+		self.progressChoice.Enable(self.progressCheck.GetValue())
+		self.progressCheck.Bind(wx.EVT_CHECKBOX, lambda e: self.progressChoice.Enable(self.progressCheck.GetValue()))
 
 		# Pending changes, applied in onSave
 		self._extra = backend.extraRoots()
@@ -214,6 +226,8 @@ class DriveAssistSettingsPanel(SettingsPanel):
 		c = conf()
 		c["speechLanguage"] = LANG_VALUES[self.langChoice.GetSelection()]
 		c["feedback"] = FEEDBACK_VALUES[self.feedbackChoice.GetSelection()]
+		c["progressReport"] = self.progressCheck.GetValue()
+		c["progressEvery"] = PROGRESS_VALUES[self.progressChoice.GetSelection()]
 		c["autoDetect"] = self.autoCheck.GetValue()
 		backend.setExtraRoots(self._extra)
 		c["accountNames"] = json.dumps(self._names, ensure_ascii=False)

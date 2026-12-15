@@ -14,7 +14,7 @@ import ui
 import wx
 from scriptHandler import script
 
-from .lang import L, registerConfig
+from .lang import L, conf, registerConfig
 
 # The config spec must exist before anything reads settings
 registerConfig()
@@ -43,6 +43,7 @@ LAYER_GESTURES = {
 	"kb:f": "layerSearch",
 	"kb:u": "layerUploadFromExplorer",
 	"kb:p": "layerProgress",
+	"kb:shift+p": "layerToggleProgress",
 	"kb:q": "layerQuota",
 	"kb:l": "layerCopyLink",
 	"kb:a": "layerAccount",
@@ -73,6 +74,7 @@ def layerHelpText():
 		"Shift+F: โฟลเดอร์โปรด\n"
 		"U: อัปโหลดไฟล์ที่เลือกใน File Explorer\n"
 		"P: บอกความคืบหน้าการถ่ายโอนไฟล์\n"
+		"Shift+P: เปิดหรือปิดการอ่านความคืบหน้าอัตโนมัติ\n"
 		"Q: บอกพื้นที่เก็บข้อมูลของทุกบัญชี\n"
 		"L: คัดลอกลิงก์ล่าสุดอีกครั้ง\n"
 		"H: หน้านี้\n"
@@ -93,6 +95,7 @@ def layerHelpText():
 		"Shift+F: favourite folders\n"
 		"U: upload the files selected in File Explorer\n"
 		"P: report transfer progress\n"
+		"Shift+P: turn automatic progress announcements on or off\n"
 		"Q: report storage of every account\n"
 		"L: copy the last link again\n"
 		"H: this help\n"
@@ -145,6 +148,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			defaultClientPath=os.path.join(os.path.dirname(__file__), "client_default.json"))
 		from .notifier import Notifier
 		self.notifier = Notifier(self)
+		from . import winclip
+		winclip.cleanupTemp()
 		self._toolsItem = None
 		try:
 			self._buildToolsMenu()
@@ -203,6 +208,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 	def getScript(self, gesture):
 		if not self._layerActive:
+			if self._isExplorerPasteOfOurs(gesture):
+				return self.script_explorerPaste
 			return super().getScript(gesture)
 		# Pressing Shift (or another modifier) on its own is also a gesture in NVDA.
 		# Keep the layer open so combinations such as Shift+A reach it.
@@ -229,6 +236,65 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if key and key in webHelper.WEB_COMMANDS:
 			return self.script_layerWebOnly
 		return self.script_layerUnknown
+
+	# ------------------------------------------------------------ Ctrl+V in File Explorer
+
+	def _isExplorerPasteOfOurs(self, gesture):
+		"""Ctrl+V in a File Explorer file list while the clipboard still holds what DriveAssist
+		copied, and that copy is large or online. Cheap checks only (no COM, no disk)."""
+		if getattr(gesture, "vkCode", None) != 0x56 or not self.transfers:
+			return False
+		mods = {m[0] for m in (getattr(gesture, "modifiers", None) or ())}
+		if not mods or not mods <= {0x11, 0xA2, 0xA3}:  # Ctrl only
+			return False
+		kind = self.clipboardKind
+		if kind not in ("local", "api"):
+			return False
+		if kind == "local" and not getattr(self, "clipBig", False):
+			return False  # small files: File Explorer pastes them quickly itself
+		try:
+			from . import winclip
+			if winclip.sequence() != getattr(self, "clipSeq", None):
+				return False  # something else was copied since
+			fg = api.getForegroundObject()
+			if not fg or fg.appModule.appName != "explorer":
+				return False
+			import controlTypes
+			focus = api.getFocusObject()
+			if focus.role == controlTypes.Role.EDITABLETEXT or controlTypes.State.EDITABLE in focus.states:
+				return False  # address bar, search box, renaming: paste text normally
+		except Exception:
+			return False
+		return True
+
+	def script_explorerPaste(self, gesture):
+		from .explorerBridge import getCurrentFolder
+		try:
+			dest, name = getCurrentFolder()
+		except Exception:
+			dest, name = None, None
+		if not dest:
+			# Virtual place (This PC, Home...): let File Explorer handle it
+			gesture.send()
+			return
+		if self.clipboardKind == "api" and self.apiClipboard:
+			from .apiView import enqueueDownload
+			_key, items, cut, client = self.apiClipboard
+			what = items[0].displayName() if len(items) == 1 else (L("%d รายการ", "%d items") % len(items))
+			enqueueDownload(self, client, items, dest,
+				label=L("ดาวน์โหลด %s ไปที่ %s", "Download %s to %s") % (what, name))
+			return
+		paths, cut = self.clipboard or ([], False)
+		paths = [p for p in paths if os.path.exists(p)]
+		if not paths:
+			gesture.send()
+			return
+		what = os.path.basename(paths[0].rstrip("\\/")) if len(paths) == 1 else (L("%d รายการ", "%d items") % len(paths))
+		label = (L("ย้าย %s ไปที่ %s", "Move %s to %s") if cut else L("วาง %s ไปที่ %s", "Paste %s to %s")) % (what, name)
+		self.transfers.enqueue(Job("move" if cut else "copy", paths, dest, label=label))
+		if cut:
+			self.clipboard = None
+			self.clipboardKind = None
 
 	def _finishLayer(self):
 		self._layerActive = False
@@ -604,6 +670,21 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def script_layerProgress(self, gesture):
 		if self.transfers:
 			feedback.say(self.transfers.status())
+
+	@script(description=L("เปิดหรือปิดการอ่านความคืบหน้าการถ่ายโอนไฟล์อัตโนมัติ",
+		"Turn automatic file transfer progress announcements on or off"))
+	def script_layerToggleProgress(self, gesture):
+		from .transfers import PROGRESS_VALUES, progressChoiceLabels
+		c = conf()
+		c["progressReport"] = not c["progressReport"]
+		if c["progressReport"]:
+			every = c["progressEvery"]
+			label = progressChoiceLabels()[PROGRESS_VALUES.index(every)] if every in PROGRESS_VALUES else ""
+			feedback.say(L("เปิดการอ่านความคืบหน้า ", "Progress announcements on, ") + label)
+		else:
+			feedback.say(L(
+				"ปิดการอ่านความคืบหน้า จะแจ้งเฉพาะตอนเริ่มและตอนเสร็จ",
+				"Progress announcements off; only start and finish will be spoken"))
 
 	@script(description=L("บอกพื้นที่เก็บข้อมูล Google Drive", "Report Google Drive storage"))
 	def script_layerQuota(self, gesture):

@@ -32,6 +32,10 @@ NOT_YET = {
 }
 
 
+# Bigger copies are pasted in File Explorer by DriveAssist instead of File Explorer
+BIG_PASTE_BYTES = 10 * 1024 * 1024
+
+
 def apiAware(fn):
 	"""Send the command to ApiView while an online account is shown."""
 	name = fn.__name__
@@ -75,6 +79,8 @@ def keyHelpText():
 		"Ctrl+A: เลือกทั้งหมด\n"
 		"Ctrl+U: อัปโหลดไฟล์จากเครื่องมาที่โฟลเดอร์นี้\n"
 		"Ctrl+D: ดาวน์โหลดไปที่โฟลเดอร์ดาวน์โหลด\n"
+		"Ctrl+Shift+D: ดาวน์โหลดไปที่โฟลเดอร์ที่เลือก (จำโฟลเดอร์ล่าสุดไว้)\n"
+		"Ctrl+C แล้ว Ctrl+V ใน File Explorer หรือบนเดสก์ท็อป: ดาวน์โหลดลงเครื่อง, คัดลอกใน File Explorer แล้ว Ctrl+V ที่นี่: อัปโหลด\n"
 		"Ctrl+L: คัดลอกลิงก์ (ไฟล์ Google ได้ทันที ไฟล์อื่นจะเปิดหน้าเว็บให้)\n"
 		"Ctrl+Shift+S: แชร์ (บัญชีออนไลน์เปิดหน้าต่างแชร์ บัญชี Drive for desktop เปิดหน้าเว็บ)\n"
 		"Ctrl+T: ติดดาว (บัญชีออนไลน์)\n"
@@ -120,6 +126,8 @@ def keyHelpText():
 		"Ctrl+A: select all\n"
 		"Ctrl+U: upload files from this computer into this folder\n"
 		"Ctrl+D: download to the Downloads folder\n"
+		"Ctrl+Shift+D: download to a folder of your choice (the last one is remembered)\n"
+		"Ctrl+C here then Ctrl+V in File Explorer or on the desktop: download; copy in File Explorer then Ctrl+V here: upload\n"
 		"Ctrl+L: copy link (Google files directly, other files open on the web)\n"
 		"Ctrl+Shift+S: share (sharing dialog for online accounts, website for Drive for desktop)\n"
 		"Ctrl+T: star (online accounts)\n"
@@ -726,17 +734,39 @@ class CommanderDialog(wx.Dialog):
 			return
 		self.plugin.clipboard = ([i.path for i in items], cut)
 		self.plugin.clipboardKind = "local"
+		from . import winclip
+		plugin = self.plugin
 		n = len(items)
 		what = items[0].displayName() if n == 1 else (L("%d รายการ", "%d items") % n)
+		# Large files and folders are pasted in File Explorer by DriveAssist itself (see
+		# GlobalPlugin.getScript): File Explorer would stream them from the cloud while pasting
+		# and stop responding, freezing NVDA with it.
+		plugin.clipBig = any(i.isDir or i.size > BIG_PASTE_BYTES for i in items)
+		winclip.setFilesAsync([i.path for i in items], cut, lambda seq: setattr(plugin, "clipSeq", seq))
+		hint = L(" วางได้ทั้งใน Drive Commander และ File Explorer", ", ready to paste here or in File Explorer")
 		if cut:
-			feedback.notify(L("ตัด ", "Cut ") + what, "success")
+			feedback.notify(L("ตัด ", "Cut ") + what + hint, "success")
 		else:
-			feedback.notify(L("คัดลอก ", "Copied ") + what, "success")
+			feedback.notify(L("คัดลอก ", "Copied ") + what + hint, "success")
 
 	@apiAware
 	def paste(self):
 		if not self._requireBrowse():
 			return
+		from . import winclip
+		# The clipboard is read on a background thread; continue when it answers
+		winclip.externalFilesAsync(self.plugin, self._pasteWith)
+
+	def _pasteWith(self, external):
+		if not self or self.apiView is not None or self.mode != "browse":
+			return
+		external, externalCut = external
+		from . import winclip
+		if external:
+			# Files copied in File Explorer (or elsewhere) after DriveAssist's own Ctrl+C
+			self.plugin.clipboard = (external, externalCut)
+			self.plugin.clipboardKind = "local"
+			self.plugin.clipSeq = winclip.sequence()
 		apiClip = getattr(self.plugin, "apiClipboard", None)
 		if getattr(self.plugin, "clipboardKind", None) == "api" and apiClip:
 			from .apiView import enqueueDownload
@@ -823,6 +853,39 @@ class CommanderDialog(wx.Dialog):
 		what = items[0].displayName() if len(items) == 1 else (L("%d รายการ", "%d items") % len(items))
 		label = L("ดาวน์โหลด ", "Download ") + what
 		self.plugin.transfers.enqueue(Job("copy", [i.path for i in items], dest, label=label))
+		if native:
+			feedback.say(L("ข้ามไฟล์ Google %d รายการที่ดาวน์โหลดไม่ได้", "Skipped %d Google files that cannot be downloaded") % len(native))
+
+	def chooseDownloadFolder(self):
+		"""Ask where to download; the last choice is remembered."""
+		from . import state
+		start = state.get("downloadFolder") or backend.downloadsFolder()
+		with wx.DirDialog(self, L("ดาวน์โหลดไปที่โฟลเดอร์:", "Download to folder:"), defaultPath=start) as d:
+			if d.ShowModal() != wx.ID_OK:
+				return None
+			path = d.GetPath()
+		state.set("downloadFolder", path)
+		return path
+
+	@apiAware
+	def downloadTo(self):
+		items = self.selectedItems()
+		if not items:
+			feedback.say(L("ไม่มีรายการที่เลือก", "Nothing selected"))
+			return
+		native = [i for i in items if i.isGoogleNative]
+		items = [i for i in items if not i.isGoogleNative]
+		if not items:
+			feedback.say(L(
+				"ไฟล์ Google เอกสาร ชีต หรือสไลด์ ดาวน์โหลดจากโหมดนี้ไม่ได้ ใช้บัญชีออนไลน์ หรือ Ctrl+O เพื่อเปิดในเบราว์เซอร์",
+				"Google Docs, Sheets and Slides cannot be downloaded in this mode. Use an online account, or Ctrl+O to open it in the browser"))
+			return
+		dest = self.chooseDownloadFolder()
+		if not dest:
+			return
+		what = items[0].displayName() if len(items) == 1 else (L("%d รายการ", "%d items") % len(items))
+		self.plugin.transfers.enqueue(Job("copy", [i.path for i in items], dest,
+			label=L("ดาวน์โหลด %s ไปที่ %s", "Download %s to %s") % (what, os.path.basename(dest) or dest)))
 		if native:
 			feedback.say(L("ข้ามไฟล์ Google %d รายการที่ดาวน์โหลดไม่ได้", "Skipped %d Google files that cannot be downloaded") % len(native))
 
@@ -1200,7 +1263,8 @@ class CommanderDialog(wx.Dialog):
 			None,
 			(L("อัปโหลดไฟล์...\tCtrl+U", "Upload files...\tCtrl+U"), self.uploadDialog),
 			(L("อัปโหลดโฟลเดอร์...", "Upload folder..."), self.uploadFolderDialog),
-			(L("ดาวน์โหลด\tCtrl+D", "Download\tCtrl+D"), self.download),
+			(L("ดาวน์โหลดไปที่โฟลเดอร์ดาวน์โหลด\tCtrl+D", "Download to the Downloads folder\tCtrl+D"), self.download),
+			(L("ดาวน์โหลดไปที่โฟลเดอร์ที่เลือก...\tCtrl+Shift+D", "Download to a folder of your choice...\tCtrl+Shift+D"), self.downloadTo),
 			(L("ความคืบหน้าการถ่ายโอน\tCtrl+Shift+C", "Transfer progress\tCtrl+Shift+C"),
 				lambda: feedback.say(self.plugin.transfers.status())),
 			(L("ยกเลิกการถ่ายโอนปัจจุบัน", "Cancel current transfer"), self.cancelTransfer),
@@ -1303,6 +1367,7 @@ class CommanderDialog(wx.Dialog):
 			}
 			shiftHandlers = {
 				ord("N"): self.newFolder,
+				ord("D"): self.downloadTo,
 				ord("F"): lambda: self.searchDialog(True),
 				ord("A"): self.chooseAccount,
 				ord("I"): self.reportAccount,

@@ -455,12 +455,31 @@ class ApiView:
 			return
 		self.plugin.apiClipboard = (self.account.key, items, cut, self.client)
 		self.plugin.clipboardKind = "api"
+		# Ctrl+C replaces the clipboard: put the links on it (handy in e-mail or chat). Ctrl+V in a
+		# File Explorer folder is handled by DriveAssist, which downloads the files straight there.
+		links = [it.link or "https://drive.google.com/open?id=" + it.targetId for it in items]
+		api.copyToClip("\r\n".join(links))
+		from . import winclip
+		self.plugin.clipSeq = winclip.sequence()
 		what = self._what(items)
-		feedback.notify((L("ตัด ", "Cut ") if cut else L("คัดลอก ", "Copied ")) + what, "success")
+		feedback.notify((L("ตัด ", "Cut ") if cut else L("คัดลอก ", "Copied ")) + what + L(
+			" กด Ctrl+V ในโฟลเดอร์ของ File Explorer เพื่อดาวน์โหลดลงที่นั่น", ", press Ctrl+V in a File Explorer folder to download there"),
+			"success")
 
 	def paste(self):
 		folder = self._requireFolder()
 		if not folder:
+			return
+		from . import winclip
+		winclip.externalFilesAsync(self.plugin, lambda result: self._pasteWith(folder, result))
+
+	def _pasteWith(self, folder, result):
+		if not self.dlg or self.dlg.apiView is not self:
+			return
+		external, _externalCut = result
+		if external:
+			# Files copied in File Explorer (or elsewhere): upload them here
+			self.uploadPaths([p for p in external if os.path.exists(p)])
 			return
 		if getattr(self.plugin, "clipboardKind", None) == "local" and self.plugin.clipboard:
 			paths, _cut = self.plugin.clipboard
@@ -580,6 +599,15 @@ class ApiView:
 		if not items:
 			return
 		enqueueDownload(self.plugin, self.client, items, destDir or local.downloadsFolder())
+
+	def downloadTo(self):
+		items = self._selected()
+		if not items:
+			feedback.say(L("ไม่มีรายการที่เลือก", "Nothing selected"))
+			return
+		dest = self.dlg.chooseDownloadFolder()
+		if dest:
+			self.download(destDir=dest)
 
 	def exportDialog(self):
 		item = self._require()
@@ -751,7 +779,7 @@ class ApiView:
 			self._reload()
 
 
-def enqueueDownload(plugin, client, items, dest, onDone=None):
+def enqueueDownload(plugin, client, items, dest, onDone=None, label=None):
 	"""Download (or export Google files) into dest through the transfer queue."""
 	total = sum(it.size for it in items if not it.isDir)
 
@@ -784,5 +812,5 @@ def enqueueDownload(plugin, client, items, dest, onDone=None):
 			downOne(job, it, dest)
 
 	what = items[0].displayName() if len(items) == 1 else (L("%d รายการ", "%d items") % len(items))
-	plugin.transfers.enqueue(Job("custom", label=L("ดาวน์โหลด ", "Download ") + what,
+	plugin.transfers.enqueue(Job("custom", label=label or (L("ดาวน์โหลด ", "Download ") + what),
 		work=work, totalBytes=total, onDone=onDone))

@@ -17,6 +17,7 @@ CONF = {
 	"accountNames": "{}", "confirmDelete": True, "recentCount": 3, "buddhistYear": True,
 	"notifyInterval": 5,
 	"ocrLanguage": "th", "brailleProgram": "", "brailleTable": "th-g1.utb", "listDetail": "full",
+	"progressReport": True, "progressEvery": "p10",
 }
 
 SPOKEN = []

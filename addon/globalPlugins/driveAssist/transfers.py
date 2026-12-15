@@ -6,14 +6,47 @@ import os
 import queue
 import shutil
 import threading
+import time
 
 import wx
 
 from . import feedback
-from .backend_local import uniquePath
-from .lang import L
+from .backend_local import formatSize, uniquePath
+from .lang import L, conf
 
 CHUNK = 1024 * 1024
+# Choices for how often progress is spoken: pN = every N percent, tN = every N seconds
+PROGRESS_VALUES = ["p1", "p5", "p10", "p20", "p25", "p30", "p40", "p50", "t10", "t30", "t60", "t120"]
+# Shortest gap between two spoken percentages, so speech never falls behind
+MIN_GAP = 1.5
+# In percent mode, remind the user that work is still running when nothing was said for this long
+REMIND_AFTER = 60
+
+
+def progressSettings():
+	"""(enabled, mode, amount) where mode is "p" (percent) or "t" (seconds)."""
+	try:
+		c = conf()
+		enabled = bool(c["progressReport"])
+		every = c["progressEvery"]
+	except Exception:
+		enabled, every = True, "p10"
+	if every not in PROGRESS_VALUES:
+		every = "p10"
+	return enabled, every[0], int(every[1:])
+
+
+def progressChoiceLabels():
+	labels = []
+	for value in PROGRESS_VALUES:
+		n = int(value[1:])
+		if value[0] == "p":
+			labels.append(L("ทุก %d เปอร์เซ็นต์", "Every %d percent") % n)
+		elif n < 60:
+			labels.append(L("ทุก %d วินาที", "Every %d seconds") % n)
+		else:
+			labels.append(L("ทุก %d นาที", "Every %d minutes") % (n // 60))
+	return labels
 
 
 class Job:
@@ -30,7 +63,9 @@ class Job:
 		self.currentName = ""
 		self.errors = []
 		self.cancelled = False
-		self.lastQuarter = 0
+		self.lastStep = 0  # last percent step that was spoken
+		self.lastSpoken = 0.0  # time of the last progress announcement
+		self.started = 0.0
 		self.results = []  # (source, destination) of each top-level item, for undo
 
 	def describe(self):
@@ -39,6 +74,11 @@ class Job:
 		if self.op == "move":
 			return self.label or L("ย้าย", "Moving")
 		return self.label or L("ลบ", "Deleting")
+
+	def verb(self):
+		"""Short word for progress messages: the first word of the label."""
+		text = self.describe().strip()
+		return text.split()[0] if text else ""
 
 	def progress(self):
 		if self._manager is not None:
@@ -85,9 +125,13 @@ class TransferManager:
 		self._thread = threading.Thread(target=self._run, name="DriveAssistTransfers", daemon=True)
 		self._stop = False
 		self._thread.start()
+		self._tick = threading.Event()
+		self._ticker = threading.Thread(target=self._tickLoop, name="DriveAssistProgress", daemon=True)
+		self._ticker.start()
 
 	def terminate(self):
 		self._stop = True
+		self._tick.set()
 		with self._lock:
 			if self._current:
 				self._current.cancelled = True
@@ -116,6 +160,8 @@ class TransferManager:
 		if not job:
 			return L("ไม่มีงานถ่ายโอนไฟล์ที่กำลังทำอยู่", "No file transfers in progress")
 		text = L("%s %d เปอร์เซ็นต์", "%s %d percent") % (job.describe(), job.percent())
+		if job.totalBytes:
+			text += L(" (%s จาก %s)", " (%s of %s)") % (formatSize(job.doneBytes), formatSize(job.totalBytes))
 		if job.currentName:
 			text += L(", ไฟล์ ", ", file ") + job.currentName
 		if waiting:
@@ -160,15 +206,16 @@ class TransferManager:
 
 	def _process(self, job):
 		job._manager = self
+		job.started = job.lastSpoken = time.monotonic()
 		if job.op == "custom":
-			wx.CallAfter(feedback.notify, L("เริ่ม", "Starting ") + job.describe(), "start")
+			self._announceStart(job)
 			job.work(job)
 			return
 		if job.op == "delete":
 			self._delete(job)
 			return
 		job.totalBytes = sum(_sizeOf(s) for s in job.sources)
-		wx.CallAfter(feedback.notify, L("เริ่ม", "Starting ") + job.describe(), "start")
+		self._announceStart(job)
 		for src in job.sources:
 			if job.cancelled:
 				return
@@ -226,11 +273,63 @@ class TransferManager:
 		except OSError:
 			pass
 
+	def _announceStart(self, job):
+		text = L("เริ่ม", "Starting ") + job.describe()
+		if job.totalBytes:
+			text += " " + formatSize(job.totalBytes)
+		text += L(
+			" ทำงานอยู่เบื้องหลัง ใช้เครื่องต่อได้เลย",
+			", working in the background, you can keep using your computer")
+		wx.CallAfter(feedback.notify, text, "start")
+
+	def _say(self, job, text):
+		job.lastSpoken = time.monotonic()
+		wx.CallAfter(feedback.notify, text, "progress")
+
 	def _progress(self, job):
-		quarter = job.percent() // 25
-		if 0 < quarter < 4 and quarter > job.lastQuarter:
-			job.lastQuarter = quarter
-			wx.CallAfter(feedback.notify, "%d%%" % (quarter * 25), "progress")
+		"""Called from the worker after each chunk: percent-step announcements."""
+		enabled, mode, amount = progressSettings()
+		if not enabled or mode != "p" or not job.totalBytes:
+			return
+		pct = job.percent()
+		step = (pct // amount) * amount
+		if step <= job.lastStep or not 0 < step < 100:
+			return
+		if time.monotonic() - job.lastSpoken < MIN_GAP:
+			return  # too soon; the next chunk will say the newer number
+		job.lastStep = step
+		if amount < 5:
+			self._say(job, L("%d เปอร์เซ็นต์", "%d percent") % pct)
+		else:
+			self._say(job, L("%s %d เปอร์เซ็นต์", "%s %d percent") % (job.verb(), pct))
+
+	def _stillWorking(self, job):
+		if job.totalBytes:
+			return L("%s ยังไม่เสร็จ ทำงานอยู่เบื้องหลัง %d เปอร์เซ็นต์",
+				"%s is still running in the background, %d percent") % (job.verb(), job.percent())
+		if job.doneBytes:
+			return L("%s ยังไม่เสร็จ ทำงานอยู่เบื้องหลัง ทำไปแล้ว %s",
+				"%s is still running in the background, %s done") % (job.verb(), formatSize(job.doneBytes))
+		return L("%s ยังไม่เสร็จ ทำงานอยู่เบื้องหลัง", "%s is still running in the background") % job.verb()
+
+	def _tickLoop(self):
+		"""Time-based announcements and still-running reminders, even when a read is stalled."""
+		while not self._stop:
+			self._tick.wait(1)
+			if self._stop:
+				break
+			with self._lock:
+				job = self._current
+			if not job or job.cancelled or not job.started:
+				continue
+			enabled, mode, amount = progressSettings()
+			if not enabled:
+				continue
+			quiet = time.monotonic() - job.lastSpoken
+			if mode == "t" and quiet >= amount:
+				self._say(job, self._stillWorking(job))
+			elif mode == "p" and quiet >= REMIND_AFTER:
+				self._say(job, self._stillWorking(job))
 
 	def _delete(self, job):
 		for src in job.sources:

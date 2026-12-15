@@ -36,6 +36,10 @@ confspec = {
 	"brailleProgram": "string(default='')",
 	# Thai Braille Studio table for translation
 	"brailleTable": "option('th-g0.utb', 'th-g1.utb', 'th-g2.ctb', default='th-g1.utb')",
+	# Speak the progress of copies, downloads and uploads running in the background
+	"progressReport": "boolean(default=True)",
+	# How often: pN = every N percent, tN = every N seconds
+	"progressEvery": "option('p1', 'p5', 'p10', 'p20', 'p25', 'p30', 'p40', 'p50', 't10', 't30', 't60', 't120', default='p10')",
 }
 
 

@@ -371,6 +371,28 @@ class PhaseBTests(unittest.TestCase):
 			server.shutdown()
 
 
+class ClipboardTests(unittest.TestCase):
+	def test_external_files_only_after_own_copy(self):
+		from driveAssist import winclip
+		seq = {"n": 10}
+		winclip.sequence = lambda: seq["n"]
+		winclip.getFiles = lambda: (["C:/Users/me/a.pdf"], False)
+		plugin = type("P", (), {"clipSeq": 10})()
+		self.assertEqual(winclip.externalFiles(plugin), ([], False))
+		seq["n"] = 11  # copied in File Explorer afterwards
+		self.assertEqual(winclip.externalFiles(plugin), (["C:/Users/me/a.pdf"], False))
+
+
+class DropFilesTests(unittest.TestCase):
+	def test_dropfiles_layout(self):
+		import struct
+		from driveAssist import winclip
+		data = winclip.dropFilesBytes(["C:\\a.pdf", "D:\\ข.txt"])
+		pFiles, x, y, fNC, fWide = struct.unpack("<IiiII", data[:20])
+		self.assertEqual((pFiles, fNC, fWide), (20, 0, 1))
+		self.assertEqual(data[20:].decode("utf-16-le"), "C:\\a.pdf\0D:\\ข.txt\0\0")
+
+
 class BrailleTests(unittest.TestCase):
 	def test_translate_with_tbs(self):
 		from driveAssist import braille
@@ -432,6 +454,80 @@ class NotifierTests(unittest.TestCase):
 		n._check()
 		self.assertEqual(len(said), 1)
 		self.assertIn("สมหญิง", said[0])
+
+
+class ProgressTests(unittest.TestCase):
+	def setUp(self):
+		from driveAssist import transfers
+		self.transfers = transfers
+		self.mgr = transfers.TransferManager.__new__(transfers.TransferManager)
+		self.said = []
+		self._notify = transfers.feedback.notify
+		transfers.feedback.notify = lambda text, sound: self.said.append(text)
+		self._gap = transfers.MIN_GAP
+		transfers.MIN_GAP = 0
+		self.conf = stubs.conf()
+		self.conf["progressReport"], self.conf["progressEvery"] = True, "p10"
+
+	def tearDown(self):
+		self.transfers.feedback.notify = self._notify
+		self.transfers.MIN_GAP = self._gap
+		self.conf["progressReport"], self.conf["progressEvery"] = True, "p10"
+
+	def run_job(self, chunks=100):
+		job = self.transfers.Job("copy", label="วาง big.mp4 ไปที่ เอกสาร", totalBytes=chunks)
+		for _ in range(chunks):
+			job.doneBytes += 1
+			self.mgr._progress(job)
+		return job
+
+	def test_percent_steps(self):
+		self.run_job()
+		self.assertEqual(len(self.said), 9)  # 10..90, never 100 (finish has its own message)
+		self.assertEqual(self.said[0], "วาง 10 เปอร์เซ็นต์")
+		self.said.clear()
+		self.conf["progressEvery"] = "p25"
+		self.run_job()
+		self.assertEqual(len(self.said), 3)
+		self.said.clear()
+		self.conf["progressEvery"] = "p1"
+		self.run_job()
+		self.assertEqual(len(self.said), 99)
+		self.assertEqual(self.said[0], "1 เปอร์เซ็นต์")
+
+	def test_off_and_time_mode_are_silent_per_chunk(self):
+		self.conf["progressReport"] = False
+		self.run_job()
+		self.conf["progressReport"], self.conf["progressEvery"] = True, "t30"
+		self.run_job()
+		self.assertEqual(self.said, [])
+
+	def test_still_working_message(self):
+		job = self.transfers.Job("copy", label="วาง big.mp4", totalBytes=200)
+		job.doneBytes = 50
+		self.assertIn("ยังไม่เสร็จ ทำงานอยู่เบื้องหลัง 25 เปอร์เซ็นต์", self.mgr._stillWorking(job))
+		self.assertEqual(len(self.transfers.progressChoiceLabels()), len(self.transfers.PROGRESS_VALUES))
+
+	def test_start_message_says_background(self):
+		job = self.transfers.Job("copy", label="วาง big.mp4", totalBytes=5 * 1024 * 1024)
+		self.mgr._announceStart(job)
+		self.assertIn("เบื้องหลัง", self.said[-1])
+
+	def test_ticker_reminds(self):
+		mgr = self.transfers.TransferManager()
+		try:
+			self.conf["progressEvery"] = "t10"
+			job = self.transfers.Job("copy", label="วาง big.mp4", totalBytes=100)
+			job.started = time.monotonic()
+			job.lastSpoken = job.started - 11
+			with mgr._lock:
+				mgr._current = job
+			time.sleep(1.5)
+			self.assertTrue(any("ยังไม่เสร็จ" in t for t in self.said))
+		finally:
+			with mgr._lock:
+				mgr._current = None
+			mgr.terminate()
 
 
 if __name__ == "__main__":
