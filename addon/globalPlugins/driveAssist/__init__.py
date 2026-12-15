@@ -205,6 +205,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 	def getScript(self, gesture):
 		if not self._layerActive:
+			if self._isExplorerPasteOfOurs(gesture):
+				return self.script_explorerPaste
 			return super().getScript(gesture)
 		# Pressing Shift (or another modifier) on its own is also a gesture in NVDA.
 		# Keep the layer open so combinations such as Shift+A reach it.
@@ -231,6 +233,65 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if key and key in webHelper.WEB_COMMANDS:
 			return self.script_layerWebOnly
 		return self.script_layerUnknown
+
+	# ------------------------------------------------------------ Ctrl+V in File Explorer
+
+	def _isExplorerPasteOfOurs(self, gesture):
+		"""Ctrl+V in a File Explorer file list while the clipboard still holds what DriveAssist
+		copied, and that copy is large or online. Cheap checks only (no COM, no disk)."""
+		if getattr(gesture, "vkCode", None) != 0x56 or not self.transfers:
+			return False
+		mods = {m[0] for m in (getattr(gesture, "modifiers", None) or ())}
+		if not mods or not mods <= {0x11, 0xA2, 0xA3}:  # Ctrl only
+			return False
+		kind = self.clipboardKind
+		if kind not in ("local", "api"):
+			return False
+		if kind == "local" and not getattr(self, "clipBig", False):
+			return False  # small files: File Explorer pastes them quickly itself
+		try:
+			from . import winclip
+			if winclip.sequence() != getattr(self, "clipSeq", None):
+				return False  # something else was copied since
+			fg = api.getForegroundObject()
+			if not fg or fg.appModule.appName != "explorer":
+				return False
+			import controlTypes
+			focus = api.getFocusObject()
+			if focus.role == controlTypes.Role.EDITABLETEXT or controlTypes.State.EDITABLE in focus.states:
+				return False  # address bar, search box, renaming: paste text normally
+		except Exception:
+			return False
+		return True
+
+	def script_explorerPaste(self, gesture):
+		from .explorerBridge import getCurrentFolder
+		try:
+			dest, name = getCurrentFolder()
+		except Exception:
+			dest, name = None, None
+		if not dest:
+			# Virtual place (This PC, Home...): let File Explorer handle it
+			gesture.send()
+			return
+		if self.clipboardKind == "api" and self.apiClipboard:
+			from .apiView import enqueueDownload
+			_key, items, cut, client = self.apiClipboard
+			what = items[0].displayName() if len(items) == 1 else (L("%d รายการ", "%d items") % len(items))
+			enqueueDownload(self, client, items, dest,
+				label=L("ดาวน์โหลด %s ไปที่ %s", "Download %s to %s") % (what, name))
+			return
+		paths, cut = self.clipboard or ([], False)
+		paths = [p for p in paths if os.path.exists(p)]
+		if not paths:
+			gesture.send()
+			return
+		what = os.path.basename(paths[0].rstrip("\\/")) if len(paths) == 1 else (L("%d รายการ", "%d items") % len(paths))
+		label = (L("ย้าย %s ไปที่ %s", "Move %s to %s") if cut else L("วาง %s ไปที่ %s", "Paste %s to %s")) % (what, name)
+		self.transfers.enqueue(Job("move" if cut else "copy", paths, dest, label=label))
+		if cut:
+			self.clipboard = None
+			self.clipboardKind = None
 
 	def _finishLayer(self):
 		self._layerActive = False

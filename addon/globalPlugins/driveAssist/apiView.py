@@ -455,45 +455,16 @@ class ApiView:
 			return
 		self.plugin.apiClipboard = (self.account.key, items, cut, self.client)
 		self.plugin.clipboardKind = "api"
+		# Ctrl+C replaces the clipboard: put the links on it (handy in e-mail or chat). Ctrl+V in a
+		# File Explorer folder is handled by DriveAssist, which downloads the files straight there.
+		links = [it.link or "https://drive.google.com/open?id=" + it.targetId for it in items]
+		api.copyToClip("\r\n".join(links))
 		from . import winclip
 		self.plugin.clipSeq = winclip.sequence()
 		what = self._what(items)
-		feedback.notify((L("ตัด ", "Cut ") if cut else L("คัดลอก ", "Copied ")) + what, "success")
-		if not cut:
-			self._prepareForExplorer(items, what)
-
-	def _prepareForExplorer(self, items, what):
-		"""Download a copy in the background and put it on the Windows clipboard,
-		so Ctrl+V also works in File Explorer, on the desktop or in an e-mail."""
-		import tempfile
-		import time
-		skipped = [it for it in items if it.isGoogleNative and not it.exportFormats()]
-		items = [it for it in items if it not in skipped]
-		if not items:
-			return
-		target = os.path.join(tempfile.gettempdir(), "DriveAssist", "clipboard", time.strftime("%Y%m%d-%H%M%S"))
-		os.makedirs(target, exist_ok=True)
-		plugin = self.plugin
-		clipKey = plugin.apiClipboard
-
-		def done(job):
-			if job.cancelled or plugin.apiClipboard is not clipKey:
-				return  # something else was copied meanwhile
-			from . import winclip
-			paths = [os.path.join(target, name) for name in sorted(os.listdir(target))]
-
-			def ready(seq):
-				if seq is None:
-					return
-				plugin.clipSeq = seq
-				feedback.notify(L(
-					"%s พร้อมวางใน File Explorer แล้ว กด Ctrl+V ในโฟลเดอร์ที่ต้องการ",
-					"%s is ready to paste in File Explorer: press Ctrl+V in any folder") % what, "success")
-
-			winclip.setFilesAsync(paths, False, ready)
-
-		enqueueDownload(plugin, self.client, items, target, onDone=done,
-			label=L("เตรียมวาง ", "Preparing to paste ") + what)
+		feedback.notify((L("ตัด ", "Cut ") if cut else L("คัดลอก ", "Copied ")) + what + L(
+			" กด Ctrl+V ในโฟลเดอร์ของ File Explorer เพื่อดาวน์โหลดลงที่นั่น", ", press Ctrl+V in a File Explorer folder to download there"),
+			"success")
 
 	def paste(self):
 		folder = self._requireFolder()
